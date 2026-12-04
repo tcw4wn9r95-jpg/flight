@@ -1,57 +1,70 @@
 # Infinite Flight Planner
 
-A browser flight planner for the game Infinite Flight. Enter a route, see it on a map,
-and download a `.fpl` file you can import into IF. Static site, no backend, runs entirely
-in the browser so it hosts on GitHub Pages.
+A browser flight planner for the game Infinite Flight. Build a route, edit it on a map,
+and download a `.fpl` you can import into IF. Static site, no backend, runs entirely in the
+browser so it hosts on GitHub Pages.
 
-This is the **Phase 1 scaffold**. See the build plan for the full roadmap.
+## Features
 
-## What works now
-
-- Enter origin and destination by ICAO code, plus optional `Via` waypoints
-  (space-separated ICAO codes or `LAT,LON` points).
-- Great-circle route drawn on a Leaflet / OpenStreetMap map.
-- Per-leg distance and track, total distance.
-- Pick an aircraft for a suggested cruise level, a rough ETE, and a range warning.
-- Download a Garmin `.fpl` (the format IF imports) and copy a pasteable route string.
+- **Three ways in:** origin/destination by ICAO (plus optional Via points), paste a route
+  string (FlightAware / SimBrief / SkyVector), or upload a real flight (KML, GPX, CSV).
+- **Map:** great-circle route on Leaflet / OpenStreetMap. Drag a marker to move it, tap the
+  map to add a point.
+- **Editing:** reorder, delete, and set a per-waypoint altitude. Add points by ICAO or
+  `LAT,LON`.
+- **Aircraft:** pick a type for a suggested cruise level, climb/descent rates, step-climb and
+  short-leg notes, a rough ETE, and a range warning. "Suggest altitudes" fills a
+  climb/cruise/descent profile across the route.
+- **Export:** download a Garmin `.fpl` (with altitudes encoded as `<elevation>` in metres,
+  which is where IF reads them) and copy a pasteable route string.
+- **Save/load:** keep plans in the browser (localStorage, per-browser).
 
 ## How to use
 
-1. Open the site, type two ICAO codes (try `ELLX` to `EBCI`), pick an aircraft, press **Plot route**.
-2. Press **Download .fpl**, save it to your phone's Files app.
-3. In Infinite Flight, open the map's flight-plan view and import the file.
+1. Enter a route (try `ELLX` to `EBCI`), pick an aircraft, press **Plot route**.
+2. Press **Suggest altitudes** if you want the ALT column filled, then tweak any waypoint.
+3. Press **Download .fpl**, save to your phone's Files app.
+4. In Infinite Flight, open the map's flight-plan view and import the file.
 
 ## Run it
 
-Any static host works. For GitHub Pages: push to the default branch, then in
-**Settings &rarr; Pages**, set the source to that branch, root folder. It serves at
+Static host. For GitHub Pages this repo deploys via GitHub Actions
+(`.github/workflows/deploy.yml`) on every push to `main`; the Pages source must be set to
+**GitHub Actions** in Settings &rarr; Pages. Served at
 `https://<user>.github.io/flight/`.
 
-Locally: `python3 -m http.server` from the repo root, then open `http://localhost:8000`.
-(The `fetch` calls need a server; opening `index.html` as a file will not load the data.)
+Locally: `python3 -m http.server` from the repo root, open `http://localhost:8000`.
+(The `fetch` and ES-module loading need a server; opening `index.html` directly will not work.)
 
 ## Structure
 
 ```
-index.html        markup + CDN Leaflet
-css/style.css     styles
-js/app.js         geo math, map, .fpl generator, UI
-data/airports.json  ICAO, name, lat/lon, elevation (OurAirports, medium+large)
-data/aircraft.json  starter performance profiles
+index.html            markup + CDN Leaflet
+css/style.css         styles
+js/app.js             UI wiring, state, editor, map
+js/geo.js             great-circle math, track simplification
+js/data.js            airport/aircraft load and lookup
+js/parse.js           route-string, KML, GPX, CSV parsing
+js/fpl.js             Garmin/IF .fpl generator, route string
+js/recommend.js       altitude autofill and sanity checks
+js/store.js           localStorage save/load
+data/airports.json    OurAirports, medium+large (4,909)
+data/aircraft.json    starter performance profiles (approximate)
+.github/workflows/deploy.yml   Pages deploy
 ```
 
 ## Data
 
-- Airports: [OurAirports](https://ourairports.com/data/), public domain. Current build
-  includes medium and large airports with a 4-letter ICAO (4,909 of them). To add small
-  airports, widen the filter in the data build step.
+- Airports: [OurAirports](https://ourairports.com/data/), public domain. Medium and large
+  airports with a 4-letter ICAO. Widen the filter in the build step to add small airports.
 - Aircraft numbers in `data/aircraft.json` are **approximate** typical values for guidance,
   not official Infinite Flight performance data. Edit them to match what you fly.
 
-## Known limits / next up
+## Known limits
 
-- The generated `.fpl` carries **no altitudes** yet. IF's `.fpl` can hold them; verify the
-  exact field against a plan exported from IF, then add per-waypoint altitude. (Phase 1 follow-up.)
-- No real airways, SIDs or STARs. Routing is great-circle through the points you give.
-  (Free-tier choice, per the plan.)
-- `Via` resolves ICAO airports and raw coordinates only, not named enroute fixes yet. (Phase 2.)
+- No real airways, SIDs, or STARs. Routing is great-circle through the points you give
+  (free-tier choice).
+- Pasted routes resolve ICAO airports and `LAT,LON`. Named enroute fixes and airways aren't
+  in the free database, so they're skipped and listed.
+- The `<elevation>`/altitude mapping is the expected IF behaviour but should be confirmed
+  against a plan exported from IF; adjust the generator if the ALT column reads differently.

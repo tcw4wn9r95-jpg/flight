@@ -16,42 +16,76 @@
   </header>
 
   <main>
-    <section class="controls">
-      <div class="row">
-        <label>From (ICAO)
-          <input id="from" type="text" maxlength="4" placeholder="ELLX" autocomplete="off" spellcheck="false">
-        </label>
-        <label>To (ICAO)
-          <input id="to" type="text" maxlength="4" placeholder="EBCI" autocomplete="off" spellcheck="false">
-        </label>
+    <section class="input">
+      <div class="tabs">
+        <button class="tab active" data-tab="icao">ICAO pair</button>
+        <button class="tab" data-tab="paste">Paste route</button>
+        <button class="tab" data-tab="file">Upload</button>
       </div>
-      <label>Via (optional) &mdash; space-separated ICAO codes or LAT,LON points
-        <input id="via" type="text" placeholder="e.g. EBBR  50.1,4.9" autocomplete="off" spellcheck="false">
-      </label>
-      <label>Aircraft
-        <select id="aircraft"></select>
-      </label>
-      <button id="plot">Plot route</button>
+
+      <div class="tabpanel" data-panel="icao">
+        <div class="row">
+          <label>From<input id="from" type="text" maxlength="4" placeholder="ELLX" autocomplete="off" spellcheck="false"></label>
+          <label>To<input id="to" type="text" maxlength="4" placeholder="EBCI" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <label>Via (optional) &mdash; ICAO codes or LAT,LON, space separated
+          <input id="via" type="text" placeholder="EBBR 50.1,4.9" autocomplete="off" spellcheck="false"></label>
+        <button id="plot">Plot route</button>
+      </div>
+
+      <div class="tabpanel hidden" data-panel="paste">
+        <label>Paste a route (FlightAware, SimBrief, SkyVector)
+          <textarea id="route-in" rows="3" placeholder="ELLX DCT NTM DCT EBCI" spellcheck="false"></textarea></label>
+        <p class="hint">Airports and LAT,LON points resolve. Named enroute fixes not in the free database are skipped and listed.</p>
+        <button id="parse-route">Parse route</button>
+      </div>
+
+      <div class="tabpanel hidden" data-panel="file">
+        <label>Upload a real flight (KML, GPX, or CSV)
+          <input id="file-in" type="file" accept=".kml,.gpx,.csv,.txt"></label>
+        <p class="hint">Dense tracks are thinned to a flyable number of points.</p>
+      </div>
       <p id="msg" class="msg"></p>
     </section>
 
     <section id="panel" class="panel hidden">
+      <div class="flightbar">
+        <label class="grow">Aircraft<select id="aircraft"></select></label>
+        <button id="suggest-alt" class="ghost">Suggest altitudes</button>
+      </div>
+
       <div class="stats">
         <div><span class="k">Total</span><span id="stat-dist" class="v">&ndash;</span></div>
         <div><span class="k">Legs</span><span id="stat-legs" class="v">&ndash;</span></div>
-        <div><span class="k">Suggested cruise</span><span id="stat-alt" class="v">&ndash;</span></div>
+        <div><span class="k">Cruise</span><span id="stat-alt" class="v">&ndash;</span></div>
         <div><span class="k">Rough ETE</span><span id="stat-ete" class="v">&ndash;</span></div>
       </div>
+
+      <p id="reco" class="reco"></p>
       <p id="warn" class="warn"></p>
-      <table id="legs" class="legs">
-        <thead><tr><th>From</th><th>To</th><th>Dist</th><th>Track</th></tr></thead>
-        <tbody></tbody>
-      </table>
+
+      <div class="editor">
+        <div class="editor-head"><span>Waypoints</span><span class="muted">alt in ft</span></div>
+        <ul id="wp-list" class="wp-list"></ul>
+        <div class="addwp">
+          <input id="add-wp" type="text" placeholder="Add ICAO or LAT,LON" autocomplete="off" spellcheck="false">
+          <button id="add-wp-btn" class="ghost">Add</button>
+        </div>
+      </div>
+
       <div class="exports">
         <button id="dl-fpl">Download .fpl</button>
-        <button id="copy-route">Copy route string</button>
+        <button id="copy-route" class="ghost">Copy route</button>
       </div>
       <code id="route-str" class="route-str"></code>
+
+      <div class="saveload">
+        <div class="row">
+          <input id="plan-name" type="text" placeholder="Plan name" autocomplete="off">
+          <button id="save-plan" class="ghost">Save plan</button>
+        </div>
+        <ul id="saved-list" class="saved-list"></ul>
+      </div>
     </section>
 
     <div id="map"></div>
@@ -60,6 +94,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
           integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg=="
           crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="js/app.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

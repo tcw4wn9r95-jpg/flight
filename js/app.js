@@ -1,278 +1,288 @@
-'use strict';
+import { loadData, listAircraft, getAircraft, airportWaypoint, getAirport } from './data.js';
+import { distanceNm, initialBearing, greatCircle, totalDistance } from './geo.js';
+import { parseRouteString, parseFile, trackToWaypoints } from './parse.js';
+import { buildFpl, routeString } from './fpl.js';
+import { suggestAltitudes, recommend } from './recommend.js';
+import { savePlan, listPlans, loadPlan, deletePlan } from './store.js';
 
-// ---- state ----
-let airports = new Map();   // ICAO -> {icao,name,lat,lon,elev,iata,muni}
-let aircraft = [];
-let currentPlan = null;     // { waypoints:[...], legs:[...], totalNm, aircraft }
+const COORD = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
+const state = { waypoints: [], aircraftId: null, extraWarnings: [] };
 let map, routeLayer;
 
-const NM_PER_KM = 1 / 1.852;
-const R_NM = 3440.065; // earth radius in nautical miles
+const $ = id => document.getElementById(id);
 
-// ---- geo math ----
-const toRad = d => d * Math.PI / 180;
-const toDeg = r => r * 180 / Math.PI;
+// ---------- init ----------
+(async function () {
+  try { await loadData(); }
+  catch { setMsg('Could not load airport/aircraft data. If running locally, use a web server.', true); return; }
 
-function distanceNm(a, b) {
-  const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
-  const la1 = toRad(a.lat), la2 = toRad(b.lat);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) ** 2;
-  return 2 * R_NM * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-function initialBearing(a, b) {
-  const la1 = toRad(a.lat), la2 = toRad(b.lat), dLon = toRad(b.lon - a.lon);
-  const y = Math.sin(dLon) * Math.cos(la2);
-  const x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dLon);
-  return (toDeg(Math.atan2(y, x)) + 360) % 360;
-}
-
-// points along the great circle, for a curved map line
-function greatCircle(a, b, segments) {
-  const la1 = toRad(a.lat), lo1 = toRad(a.lon), la2 = toRad(b.lat), lo2 = toRad(b.lon);
-  const d = 2 * Math.asin(Math.sqrt(
-    Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2));
-  if (d === 0) return [[a.lat, a.lon]];
-  const pts = [];
-  for (let i = 0; i <= segments; i++) {
-    const f = i / segments;
-    const A = Math.sin((1 - f) * d) / Math.sin(d);
-    const B = Math.sin(f * d) / Math.sin(d);
-    const x = A * Math.cos(la1) * Math.cos(lo1) + B * Math.cos(la2) * Math.cos(lo2);
-    const y = A * Math.cos(la1) * Math.sin(lo1) + B * Math.cos(la2) * Math.sin(lo2);
-    const z = A * Math.sin(la1) + B * Math.sin(la2);
-    pts.push([toDeg(Math.atan2(z, Math.hypot(x, y))), toDeg(Math.atan2(y, x))]);
+  const sel = $('aircraft');
+  for (const a of listAircraft()) {
+    const o = document.createElement('option');
+    o.value = a.id; o.textContent = a.name;
+    sel.appendChild(o);
   }
-  return pts;
+  state.aircraftId = sel.value;
+
+  wireTabs();
+  wireControls();
+  renderSaved();
+})();
+
+// ---------- tabs ----------
+function wireTabs() {
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.tabpanel').forEach(p =>
+        p.classList.toggle('hidden', p.dataset.panel !== btn.dataset.tab));
+    });
+  });
 }
 
-// ---- input resolution ----
-// returns {ok, wp} or {ok:false, reason}
-function resolveToken(tok, index) {
-  const t = tok.trim();
-  if (!t) return { ok: false };
-  // LAT,LON literal
-  if (t.includes(',')) {
-    const [latS, lonS] = t.split(',');
-    const lat = parseFloat(latS), lon = parseFloat(lonS);
-    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-      return { ok: true, wp: { id: 'WP' + String(index).padStart(2, '0'), type: 'USER WAYPOINT', lat: +lat.toFixed(5), lon: +lon.toFixed(5), name: 'User waypoint' } };
+// ---------- input wiring ----------
+function wireControls() {
+  $('plot').addEventListener('click', plotFromIcao);
+  $('to').addEventListener('keydown', e => { if (e.key === 'Enter') plotFromIcao(); });
+  $('via').addEventListener('keydown', e => { if (e.key === 'Enter') plotFromIcao(); });
+  $('parse-route').addEventListener('click', plotFromPaste);
+  $('file-in').addEventListener('change', onFile);
+
+  $('aircraft').addEventListener('change', e => { state.aircraftId = e.target.value; render(); });
+  $('suggest-alt').addEventListener('click', () => {
+    const { cruise } = suggestAltitudes(state.waypoints, getAircraft(state.aircraftId));
+    if (cruise == null) setMsg('Pick an aircraft and plot a route first.', true);
+    render();
+  });
+
+  $('add-wp-btn').addEventListener('click', addWpFromInput);
+  $('add-wp').addEventListener('keydown', e => { if (e.key === 'Enter') addWpFromInput(); });
+
+  $('dl-fpl').addEventListener('click', () => {
+    if (!state.waypoints.length) return;
+    const wp = state.waypoints;
+    download(`${wp[0].id}-${wp[wp.length - 1].id}.fpl`, buildFpl(wp), 'application/xml');
+  });
+  $('copy-route').addEventListener('click', async () => {
+    if (!state.waypoints.length) return;
+    try { await navigator.clipboard.writeText(routeString(state.waypoints)); flash('copy-route', 'Copied'); }
+    catch { flash('copy-route', 'Copy failed'); }
+  });
+
+  $('save-plan').addEventListener('click', onSave);
+}
+
+function resolveToken(tok, n) {
+  const t = (tok || '').trim();
+  if (!t) return null;
+  if (COORD.test(t)) {
+    const [lat, lon] = t.split(',').map(Number);
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+      return { id: 'WP' + String(n).padStart(2, '0'), type: 'USER WAYPOINT', lat: r5(lat), lon: r5(lon), name: 'User waypoint', elev: null, alt: null };
+    return { error: `"${t}" is not a valid LAT,LON` };
+  }
+  const wp = airportWaypoint(t);
+  if (wp) return wp;
+  return { error: `"${t.toUpperCase()}" not found` };
+}
+
+function plotFromIcao() {
+  clearMsg();
+  const from = $('from').value.trim(), to = $('to').value.trim(), via = $('via').value.trim();
+  if (!from || !to) return setMsg('Enter both From and To.', true);
+  const wps = [], skipped = [];
+  let n = 1;
+  const o = resolveToken(from, n++);
+  if (o.error) return setMsg(o.error, true);
+  wps.push(o);
+  if (via) for (const tok of via.split(/\s+/)) {
+    const r = resolveToken(tok, n);
+    if (r && !r.error) { wps.push(r); n++; } else if (r && r.error) skipped.push(r.error);
+  }
+  const d = resolveToken(to, n++);
+  if (d.error) return setMsg(d.error, true);
+  wps.push(d);
+  setPlan(wps, skipped);
+}
+
+function plotFromPaste() {
+  clearMsg();
+  const { waypoints, skipped } = parseRouteString($('route-in').value);
+  if (waypoints.length < 2) return setMsg('Could not find at least two usable points in that route.', true);
+  setPlan(waypoints, skipped);
+}
+
+function onFile(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  clearMsg();
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const track = parseFile(file.name, String(reader.result));
+      const { waypoints, note } = trackToWaypoints(track, 40);
+      if (waypoints.length < 2) return setMsg(note || 'No usable points in that file.', true);
+      setPlan(waypoints, []);
+      setMsg(note);
+    } catch {
+      setMsg('Could not read that file.', true);
     }
-    return { ok: false, reason: `"${t}" is not a valid LAT,LON` };
-  }
-  // ICAO lookup
-  const ap = airports.get(t.toUpperCase());
-  if (ap) return { ok: true, wp: { id: ap.icao, type: 'AIRPORT', lat: ap.lat, lon: ap.lon, name: ap.name } };
-  return { ok: false, reason: `"${t.toUpperCase()}" not found in the airport database` };
+  };
+  reader.readAsText(file);
+  e.target.value = '';
 }
 
-// ---- build the plan ----
-function buildPlan() {
-  const from = document.getElementById('from').value.trim().toUpperCase();
-  const to = document.getElementById('to').value.trim().toUpperCase();
-  const viaRaw = document.getElementById('via').value.trim();
-  const acId = document.getElementById('aircraft').value;
-
-  const msg = document.getElementById('msg');
-  msg.className = 'msg';
-  msg.textContent = '';
-
-  if (!from || !to) { fail('Enter both a From and a To airport.'); return; }
-
-  const skipped = [];
-  const waypoints = [];
-  let idx = 1;
-
-  const o = resolveToken(from, idx++);
-  if (!o.ok) { fail(o.reason || 'Invalid origin.'); return; }
-  waypoints.push(o.wp);
-
-  if (viaRaw) {
-    for (const tok of viaRaw.split(/\s+/)) {
-      const r = resolveToken(tok, idx);
-      if (r.ok) { waypoints.push(r.wp); idx++; }
-      else if (r.reason) skipped.push(r.reason);
-    }
-  }
-
-  const d = resolveToken(to, idx++);
-  if (!d.ok) { fail(d.reason || 'Invalid destination.'); return; }
-  waypoints.push(d.wp);
-
-  // legs
-  const legs = [];
-  let total = 0;
-  for (let i = 0; i < waypoints.length - 1; i++) {
-    const a = waypoints[i], b = waypoints[i + 1];
-    const dist = distanceNm(a, b);
-    total += dist;
-    legs.push({ from: a.id, to: b.id, nm: dist, track: initialBearing(a, b) });
-  }
-
-  const ac = aircraft.find(x => x.id === acId) || null;
-  currentPlan = { waypoints, legs, totalNm: total, aircraft: ac };
-
-  renderPanel(skipped);
-  drawMap(waypoints);
+function addWpFromInput() {
+  const r = resolveToken($('add-wp').value, state.waypoints.length);
+  if (!r || r.error) return setMsg(r ? r.error : 'Enter an ICAO or LAT,LON.', true);
+  if (state.waypoints.length >= 2) state.waypoints.splice(state.waypoints.length - 1, 0, r);
+  else state.waypoints.push(r);
+  $('add-wp').value = '';
+  clearMsg();
+  render();
 }
 
-function fail(text) {
-  const msg = document.getElementById('msg');
-  msg.className = 'msg err';
-  msg.textContent = text;
+// ---------- state ----------
+function setPlan(waypoints, skipped) {
+  state.waypoints = waypoints;
+  state.extraWarnings = (skipped || []).map(s => 'Skipped ' + s);
+  $('panel').classList.remove('hidden');
+  render();
 }
 
-// ---- render ----
-function renderPanel(skipped) {
-  const p = currentPlan;
-  document.getElementById('panel').classList.remove('hidden');
-  document.getElementById('stat-dist').textContent = Math.round(p.totalNm) + ' nm';
-  document.getElementById('stat-legs').textContent = p.legs.length;
+function render() {
+  const wps = state.waypoints;
+  if (!wps.length) return;
+  const ac = getAircraft(state.aircraftId);
+  const total = totalDistance(wps);
 
-  const ac = p.aircraft;
-  document.getElementById('stat-alt').textContent = ac ? 'FL' + Math.round(ac.cruiseAlt / 100) : '–';
+  $('stat-dist').textContent = Math.round(total) + ' nm';
+  $('stat-legs').textContent = Math.max(0, wps.length - 1);
+
+  const rec = recommend(wps, ac, total);
+  $('stat-alt').textContent = rec.cruise != null ? 'FL' + Math.round(rec.cruise / 100) : '–';
   if (ac) {
-    const hrs = p.totalNm / ac.cruiseKt;
-    const h = Math.floor(hrs), m = Math.round((hrs - h) * 60);
-    document.getElementById('stat-ete').textContent = `${h}h ${String(m).padStart(2, '0')}m`;
-  } else {
-    document.getElementById('stat-ete').textContent = '–';
-  }
+    const hrs = total / ac.cruiseKt, h = Math.floor(hrs), m = Math.round((hrs - h) * 60);
+    $('stat-ete').textContent = `${h}h ${String(m).padStart(2, '0')}m`;
+  } else $('stat-ete').textContent = '–';
 
-  const warn = document.getElementById('warn');
-  const warnings = [...skipped];
-  if (ac && p.totalNm > ac.rangeNm) warnings.push(`Route (${Math.round(p.totalNm)} nm) exceeds the ${ac.name} range (${ac.rangeNm} nm).`);
-  warn.textContent = warnings.join(' ');
+  $('reco').textContent = rec.summary || '';
+  $('warn').textContent = [...rec.warnings, ...state.extraWarnings].join(' ');
 
-  const tb = document.querySelector('#legs tbody');
-  tb.innerHTML = '';
-  for (const l of p.legs) {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${l.from}</td><td>${l.to}</td><td>${Math.round(l.nm)} nm</td><td>${Math.round(l.track).toString().padStart(3, '0')}°</td>`;
-    tb.appendChild(tr);
-  }
-
-  document.getElementById('route-str').textContent = p.waypoints.map(w => w.id).join(' ');
+  renderEditor();
+  $('route-str').textContent = routeString(wps);
+  drawMap();
 }
 
-function drawMap(waypoints) {
+// ---------- editor ----------
+function renderEditor() {
+  const ul = $('wp-list');
+  ul.innerHTML = '';
+  state.waypoints.forEach((w, i) => {
+    const li = document.createElement('li');
+    li.innerHTML =
+      `<span class="wp-id">${w.id}</span>` +
+      `<span class="wp-name">${w.name || ''}</span>` +
+      `<input class="wp-alt" type="number" step="500" placeholder="ft" value="${w.alt != null ? w.alt : ''}">` +
+      `<span class="wp-btns">` +
+      `<button data-act="up" ${i === 0 ? 'disabled' : ''}>&uarr;</button>` +
+      `<button data-act="down" ${i === state.waypoints.length - 1 ? 'disabled' : ''}>&darr;</button>` +
+      `<button data-act="del">&times;</button></span>`;
+    li.querySelector('.wp-alt').addEventListener('change', e => {
+      const v = e.target.value.trim();
+      w.alt = v === '' ? null : Math.round(Number(v));
+      render();
+    });
+    li.querySelectorAll('.wp-btns button').forEach(b => b.addEventListener('click', () => {
+      const act = b.dataset.act;
+      if (act === 'del') state.waypoints.splice(i, 1);
+      else if (act === 'up' && i > 0) swap(i, i - 1);
+      else if (act === 'down' && i < state.waypoints.length - 1) swap(i, i + 1);
+      if (state.waypoints.length) render(); else { $('panel').classList.add('hidden'); if (routeLayer) routeLayer.remove(); }
+    }));
+    ul.appendChild(li);
+  });
+}
+function swap(a, b) { const w = state.waypoints; [w[a], w[b]] = [w[b], w[a]]; }
+
+// ---------- map ----------
+function drawMap() {
   if (!map) {
     map = L.map('map', { worldCopyJump: true });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    map.on('click', e => {
+      const r = { id: 'WP' + String(state.waypoints.length).padStart(2, '0'), type: 'USER WAYPOINT', lat: r5(e.latlng.lat), lon: r5(e.latlng.lng), name: 'User waypoint', elev: null, alt: null };
+      if (state.waypoints.length >= 2) state.waypoints.splice(state.waypoints.length - 1, 0, r);
+      else state.waypoints.push(r);
+      render();
+    });
   }
   if (routeLayer) routeLayer.remove();
   routeLayer = L.layerGroup().addTo(map);
 
+  const wps = state.waypoints;
   const line = [];
-  for (let i = 0; i < waypoints.length - 1; i++) {
-    greatCircle(waypoints[i], waypoints[i + 1], 48).forEach(pt => line.push(pt));
-  }
-  L.polyline(line, { color: '#3b82f6', weight: 3 }).addTo(routeLayer);
+  for (let i = 0; i < wps.length - 1; i++) greatCircle(wps[i], wps[i + 1], 48).forEach(p => line.push(p));
+  if (line.length) L.polyline(line, { color: '#3b82f6', weight: 3 }).addTo(routeLayer);
 
-  waypoints.forEach((w, i) => {
-    const end = i === 0 || i === waypoints.length - 1;
-    L.circleMarker([w.lat, w.lon], {
-      radius: end ? 7 : 5, color: '#3b82f6', weight: 2,
-      fillColor: end ? '#3b82f6' : '#0e1116', fillOpacity: 1
-    }).bindTooltip(`${w.id}${w.name ? ' — ' + w.name : ''}`, { direction: 'top' }).addTo(routeLayer);
+  wps.forEach((w, i) => {
+    const end = i === 0 || i === wps.length - 1;
+    const icon = L.divIcon({ className: 'wp-dot' + (end ? ' end' : ''), iconSize: [14, 14] });
+    const mk = L.marker([w.lat, w.lon], { icon, draggable: true }).addTo(routeLayer);
+    mk.bindTooltip(`${w.id}${w.name ? ' — ' + w.name : ''}`, { direction: 'top' });
+    mk.on('dragend', ev => {
+      const ll = ev.target.getLatLng();
+      w.lat = r5(ll.lat); w.lon = r5(ll.lng);
+      if (w.type === 'AIRPORT') { w.type = 'USER WAYPOINT'; w.name = 'User waypoint'; w.elev = null; }
+      render();
+    });
   });
 
-  map.fitBounds(L.latLngBounds(waypoints.map(w => [w.lat, w.lon])).pad(0.25));
+  if (wps.length) map.fitBounds(L.latLngBounds(wps.map(w => [w.lat, w.lon])).pad(0.25));
 }
 
-// ---- export: Garmin / Infinite Flight .fpl ----
-function escapeXml(s) {
-  return String(s).replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+// ---------- save / load ----------
+function onSave() {
+  const name = $('plan-name').value.trim();
+  if (!name) return setMsg('Name the plan first.', true);
+  if (!state.waypoints.length) return setMsg('Nothing to save yet.', true);
+  const ok = savePlan(name, { waypoints: state.waypoints, aircraftId: state.aircraftId });
+  if (!ok) return setMsg('Could not save (storage full or blocked).', true);
+  $('plan-name').value = '';
+  renderSaved();
 }
-
-function buildFpl(plan) {
-  const seen = new Set();
-  const table = [];
-  for (const w of plan.waypoints) {
-    if (seen.has(w.id)) continue;
-    seen.add(w.id);
-    table.push(
-      '    <waypoint>\n' +
-      `      <identifier>${escapeXml(w.id)}</identifier>\n` +
-      `      <type>${w.type}</type>\n` +
-      `      <lat>${w.lat}</lat>\n` +
-      `      <lon>${w.lon}</lon>\n` +
-      `      <comment>${escapeXml(w.name || '')}</comment>\n` +
-      '    </waypoint>');
+function renderSaved() {
+  const ul = $('saved-list');
+  ul.innerHTML = '';
+  for (const name of listPlans()) {
+    const li = document.createElement('li');
+    li.innerHTML = `<button class="link" data-act="load">${name}</button><button class="del" data-act="del">&times;</button>`;
+    li.querySelector('[data-act="load"]').addEventListener('click', () => {
+      const p = loadPlan(name);
+      if (!p) return;
+      state.waypoints = p.waypoints.map(w => ({ ...w }));
+      if (p.aircraftId) { state.aircraftId = p.aircraftId; $('aircraft').value = p.aircraftId; }
+      state.extraWarnings = [];
+      $('panel').classList.remove('hidden');
+      render();
+    });
+    li.querySelector('[data-act="del"]').addEventListener('click', () => { deletePlan(name); renderSaved(); });
+    ul.appendChild(li);
   }
-  const points = plan.waypoints.map(w =>
-    '    <route-point>\n' +
-    `      <waypoint-identifier>${escapeXml(w.id)}</waypoint-identifier>\n` +
-    `      <waypoint-type>${w.type}</waypoint-type>\n` +
-    '    </route-point>').join('\n');
-
-  const name = `${plan.waypoints[0].id} TO ${plan.waypoints[plan.waypoints.length - 1].id}`;
-  return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<flight-plan xmlns="http://www8.garmin.com/xmlschemas/FlightPlan/v1">\n' +
-    `  <created>${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</created>\n` +
-    '  <waypoint-table>\n' + table.join('\n') + '\n  </waypoint-table>\n' +
-    '  <route>\n' +
-    `    <route-name>${escapeXml(name)}</route-name>\n` +
-    '    <flight-plan-index>1</flight-plan-index>\n' +
-    points + '\n  </route>\n' +
-    '</flight-plan>\n';
 }
 
+// ---------- helpers ----------
 function download(filename, text, type) {
-  const blob = new Blob([text], { type });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-// ---- wiring ----
-async function init() {
-  try {
-    const [apRes, acRes] = await Promise.all([
-      fetch('data/airports.json'),
-      fetch('data/aircraft.json')
-    ]);
-    const apList = await apRes.json();
-    aircraft = await acRes.json();
-    for (const a of apList) airports.set(a.icao, a);
-  } catch (e) {
-    fail('Could not load the airport or aircraft data.');
-    return;
-  }
-
-  const sel = document.getElementById('aircraft');
-  for (const a of aircraft) {
-    const opt = document.createElement('option');
-    opt.value = a.id; opt.textContent = a.name;
-    sel.appendChild(opt);
-  }
-
-  document.getElementById('plot').addEventListener('click', buildPlan);
-  document.getElementById('via').addEventListener('keydown', e => { if (e.key === 'Enter') buildPlan(); });
-  document.getElementById('to').addEventListener('keydown', e => { if (e.key === 'Enter') buildPlan(); });
-
-  document.getElementById('dl-fpl').addEventListener('click', () => {
-    if (!currentPlan) return;
-    const wp = currentPlan.waypoints;
-    download(`${wp[0].id}-${wp[wp.length - 1].id}.fpl`, buildFpl(currentPlan), 'application/xml');
-  });
-  document.getElementById('copy-route').addEventListener('click', async () => {
-    if (!currentPlan) return;
-    const s = currentPlan.waypoints.map(w => w.id).join(' ');
-    try { await navigator.clipboard.writeText(s); flash('copy-route', 'Copied'); }
-    catch { flash('copy-route', 'Copy failed'); }
-  });
-}
-
 function flash(id, text) {
-  const b = document.getElementById(id);
-  const old = b.textContent;
-  b.textContent = text;
-  setTimeout(() => { b.textContent = old; }, 1200);
+  const b = $(id), old = b.textContent;
+  b.textContent = text; setTimeout(() => { b.textContent = old; }, 1200);
 }
-
-init();
+function setMsg(t, err) { const m = $('msg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); }
+function clearMsg() { setMsg(''); }
+const r5 = v => Math.round(v * 1e5) / 1e5;
