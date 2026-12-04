@@ -1,0 +1,12 @@
+[
+  { "id": "A320", "name": "Airbus A320",        "mfr": "Airbus",            "cruiseAlt": 36000, "cruiseKt": 450, "climbFpm": 2000, "descentFpm": 1800, "ceiling": 39000, "rangeNm": 3300 },
+  { "id": "A350", "name": "Airbus A350-900",    "mfr": "Airbus",            "cruiseAlt": 41000, "cruiseKt": 488, "climbFpm": 1800, "descentFpm": 1800, "ceiling": 43000, "rangeNm": 8000 },
+  { "id": "B738", "name": "Boeing 737-800",     "mfr": "Boeing",            "cruiseAlt": 37000, "cruiseKt": 450, "climbFpm": 2000, "descentFpm": 1800, "ceiling": 41000, "rangeNm": 2900 },
+  { "id": "B77W", "name": "Boeing 777-300ER",   "mfr": "Boeing",            "cruiseAlt": 35000, "cruiseKt": 490, "climbFpm": 1800, "descentFpm": 1800, "ceiling": 43100, "rangeNm": 7370 },
+  { "id": "B789", "name": "Boeing 787-9",       "mfr": "Boeing",            "cruiseAlt": 40000, "cruiseKt": 488, "climbFpm": 1800, "descentFpm": 1800, "ceiling": 43000, "rangeNm": 7635 },
+  { "id": "E175", "name": "Embraer E175",       "mfr": "Embraer",           "cruiseAlt": 36000, "cruiseKt": 440, "climbFpm": 1800, "descentFpm": 1500, "ceiling": 41000, "rangeNm": 2200 },
+  { "id": "E190", "name": "Embraer E190",       "mfr": "Embraer",           "cruiseAlt": 36000, "cruiseKt": 450, "climbFpm": 1800, "descentFpm": 1500, "ceiling": 41000, "rangeNm": 2400 },
+  { "id": "CRJ9", "name": "Bombardier CRJ-900", "mfr": "Bombardier",        "cruiseAlt": 37000, "cruiseKt": 447, "climbFpm": 1800, "descentFpm": 1500, "ceiling": 41000, "rangeNm": 1550 },
+  { "id": "DH8D", "name": "Bombardier Dash 8 Q400", "mfr": "Bombardier",    "cruiseAlt": 25000, "cruiseKt": 360, "climbFpm": 1500, "descentFpm": 1200, "ceiling": 27000, "rangeNm": 1100 },
+  { "id": "MD11", "name": "McDonnell Douglas MD-11", "mfr": "McDonnell Douglas", "cruiseAlt": 35000, "cruiseKt": 473, "climbFpm": 1800, "descentFpm": 1800, "ceiling": 43000, "rangeNm": 6840 }
+]
