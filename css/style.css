@@ -51,7 +51,7 @@ button.ghost { background: #243041; }
 .flightbar { display: flex; gap: 8px; align-items: end; margin-bottom: 10px; }
 .flightbar .grow { flex: 1; margin: 0; }
 .flightbar button { white-space: nowrap; }
-.stats { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px 10px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px 10px; }
 .stats > div { display: grid; }
 .stats .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .stats .v { font-size: 16px; font-weight: 600; }

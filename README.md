@@ -13,8 +13,10 @@ browser so it hosts on GitHub Pages.
 - **Editing:** reorder, delete, and set a per-waypoint altitude. Add points by ICAO or
   `LAT,LON`.
 - **Aircraft:** pick a type for a suggested cruise level, climb/descent rates, step-climb and
-  short-leg notes, a rough ETE, and a range warning. "Suggest altitudes" fills a
-  climb/cruise/descent profile across the route.
+  short-leg notes, a rough ETE, an estimated trip fuel, and range + runway-length warnings.
+  "Suggest altitudes" fills a climb/cruise/descent profile across the route.
+- **Navaids:** pasted routes and the Via/add fields resolve VOR/NDB idents as well as
+  airports and `LAT,LON`; repeated idents snap to the one nearest the route.
 - **Export:** download a Garmin `.fpl` (with altitudes encoded as `<elevation>` in metres,
   which is where IF reads them) and copy a pasteable route string.
 - **Save/load:** keep plans in the browser (localStorage, per-browser).
@@ -55,8 +57,9 @@ data/aircraft.json    starter performance profiles (approximate)
 
 ## Data
 
-- Airports: [OurAirports](https://ourairports.com/data/), public domain. Medium and large
-  airports with a 4-letter ICAO. Widen the filter in the build step to add small airports.
+- Airports, navaids, runways: [OurAirports](https://ourairports.com/data/), public domain.
+  Medium and large airports with a 4-letter ICAO (longest runway merged in), plus VOR/NDB
+  navaids. Widen the filter in the build step to add small airports.
 - Aircraft numbers in `data/aircraft.json` are **approximate** typical values for guidance,
   not official Infinite Flight performance data. Edit them to match what you fly.
 
@@ -64,7 +67,7 @@ data/aircraft.json    starter performance profiles (approximate)
 
 - No real airways, SIDs, or STARs. Routing is great-circle through the points you give
   (free-tier choice).
-- Pasted routes resolve ICAO airports and `LAT,LON`. Named enroute fixes and airways aren't
-  in the free database, so they're skipped and listed.
+- Pasted routes resolve ICAO airports, VOR/NDB navaids, and `LAT,LON`. Named RNAV fixes
+  (5-letter intersections) and airways aren't in the free database, so they're skipped and listed.
 - The `<elevation>`/altitude mapping is the expected IF behaviour but should be confirmed
   against a plan exported from IF; adjust the generator if the ALT column reads differently.

@@ -1,8 +1,8 @@
-import { loadData, listAircraft, getAircraft, airportWaypoint, getAirport } from './data.js';
+import { loadData, listAircraft, getAircraft, airportWaypoint, getAirport, navaidWaypoint } from './data.js';
 import { distanceNm, initialBearing, greatCircle, totalDistance } from './geo.js';
 import { parseRouteString, parseFile, trackToWaypoints } from './parse.js';
 import { buildFpl, routeString } from './fpl.js';
-import { suggestAltitudes, recommend } from './recommend.js';
+import { suggestAltitudes, recommend, fuelEstimate } from './recommend.js';
 import { savePlan, listPlans, loadPlan, deletePlan } from './store.js';
 
 const COORD = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
@@ -72,7 +72,7 @@ function wireControls() {
   $('save-plan').addEventListener('click', onSave);
 }
 
-function resolveToken(tok, n) {
+function resolveToken(tok, n, ref) {
   const t = (tok || '').trim();
   if (!t) return null;
   if (COORD.test(t)) {
@@ -83,7 +83,9 @@ function resolveToken(tok, n) {
   }
   const wp = airportWaypoint(t);
   if (wp) return wp;
-  return { error: `"${t.toUpperCase()}" not found` };
+  const nv = navaidWaypoint(t, ref);
+  if (nv) return nv;
+  return { error: `"${t.toUpperCase()}" not found (airport or VOR/NDB)` };
 }
 
 function plotFromIcao() {
@@ -96,7 +98,7 @@ function plotFromIcao() {
   if (o.error) return setMsg(o.error, true);
   wps.push(o);
   if (via) for (const tok of via.split(/\s+/)) {
-    const r = resolveToken(tok, n);
+    const r = resolveToken(tok, n, wps[wps.length - 1]);
     if (r && !r.error) { wps.push(r); n++; } else if (r && r.error) skipped.push(r.error);
   }
   const d = resolveToken(to, n++);
@@ -133,7 +135,8 @@ function onFile(e) {
 }
 
 function addWpFromInput() {
-  const r = resolveToken($('add-wp').value, state.waypoints.length);
+  const ref = state.waypoints[state.waypoints.length - 2] || state.waypoints[state.waypoints.length - 1];
+  const r = resolveToken($('add-wp').value, state.waypoints.length, ref);
   if (!r || r.error) return setMsg(r ? r.error : 'Enter an ICAO or LAT,LON.', true);
   if (state.waypoints.length >= 2) state.waypoints.splice(state.waypoints.length - 1, 0, r);
   else state.waypoints.push(r);
@@ -165,6 +168,9 @@ function render() {
     const hrs = total / ac.cruiseKt, h = Math.floor(hrs), m = Math.round((hrs - h) * 60);
     $('stat-ete').textContent = `${h}h ${String(m).padStart(2, '0')}m`;
   } else $('stat-ete').textContent = '–';
+
+  const fuel = fuelEstimate(ac, total);
+  $('stat-fuel').textContent = fuel != null ? fuel.toLocaleString() + ' kg' : '–';
 
   $('reco').textContent = rec.summary || '';
   $('warn').textContent = [...rec.warnings, ...state.extraWarnings].join(' ');

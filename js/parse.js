@@ -1,5 +1,5 @@
 // Parsers for route strings and uploaded flight files.
-import { getAirport, nearestAirport } from './data.js';
+import { getAirport, nearestAirport, navaidWaypoint } from './data.js';
 import { thinTo, FT_PER_M } from './geo.js';
 
 const FILLER = new Set(['DCT', 'SID', 'STAR', 'DEP', 'ARR', 'VIA', 'TO', 'THEN']);
@@ -25,6 +25,8 @@ export function parseRouteString(text) {
       const ap = getAirport(t);
       if (ap) { waypoints.push(apWp(ap)); continue; }
     }
+    const nv = navaidWaypoint(t, waypoints[waypoints.length - 1]);
+    if (nv) { waypoints.push(nv); continue; }
     if (AIRWAY.test(t)) { skipped.push(`${t} (airway, needs enroute data)`); continue; }
     skipped.push(`${t} (fix not in free database)`);
   }
@@ -131,7 +133,7 @@ export function trackToWaypoints(track, maxEnroute) {
 }
 
 function apWp(ap) {
-  return { id: ap.icao, type: 'AIRPORT', lat: ap.lat, lon: ap.lon, name: ap.name, elev: ap.elev, alt: null };
+  return { id: ap.icao, type: 'AIRPORT', lat: ap.lat, lon: ap.lon, name: ap.name, elev: ap.elev, rwy: ap.rwy ?? null, alt: null };
 }
 function mk(lat, lon, altMetres) {
   return { lat, lon, alt: Number.isFinite(altMetres) && altMetres ? altMetres * FT_PER_M : null };

@@ -73,6 +73,20 @@ export function recommend(waypoints, ac, totalNm) {
   const warnings = [];
   if (totalNm > ac.rangeNm) warnings.push(`Route ${Math.round(totalNm)} nm exceeds the ${ac.name} range (${ac.rangeNm} nm).`);
   if (waypoints.length >= 2 && waypoints[0].id === waypoints[waypoints.length - 1].id) warnings.push('Origin and destination are the same airport.');
+  if (ac.minRunwayFt) {
+    const ends = [waypoints[0], waypoints[waypoints.length - 1]];
+    for (const e of ends) {
+      if (e && e.type === 'AIRPORT' && e.rwy && e.rwy < ac.minRunwayFt)
+        warnings.push(`${e.id} longest runway ${e.rwy} ft is short for the ${ac.name} (needs ~${ac.minRunwayFt} ft).`);
+    }
+  }
 
   return { summary: parts.join(' '), warnings, cruise };
+}
+
+// Rough trip fuel in kg: cruise burn over the time, plus 15% for taxi and reserve.
+export function fuelEstimate(ac, totalNm) {
+  if (!ac || !ac.fuelKgHr || !totalNm) return null;
+  const hrs = totalNm / ac.cruiseKt;
+  return Math.round((hrs * ac.fuelKgHr * 1.15) / 100) * 100;
 }
