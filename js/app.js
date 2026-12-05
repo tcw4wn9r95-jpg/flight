@@ -1,4 +1,4 @@
-import { loadData, listAircraft, getAircraft, airportWaypoint, getAirport, navaidWaypoint } from './data.js';
+import { loadData, listAircraft, getAircraft, airportWaypoint, getAirport, navaidWaypoint, searchAirports, resolveByName } from './data.js';
 import { distanceNm, initialBearing, greatCircle, totalDistance } from './geo.js';
 import { parseRouteString, parseFile, trackToWaypoints } from './parse.js';
 import { buildFpl, routeString } from './fpl.js';
@@ -27,6 +27,8 @@ const $ = id => document.getElementById(id);
   wireTabs();
   wireControls();
   renderSaved();
+  initMap();
+  ['from', 'to', 'add-wp'].forEach(id => attachAutocomplete($(id)));
 })();
 
 // ---------- tabs ----------
@@ -85,7 +87,30 @@ function resolveToken(tok, n, ref) {
   if (wp) return wp;
   const nv = navaidWaypoint(t, ref);
   if (nv) return nv;
-  return { error: `"${t.toUpperCase()}" not found (airport or VOR/NDB)` };
+  const byName = resolveByName(t);
+  if (byName) return byName;
+  return { error: `"${t}" not found (try ICAO, city, airport name, VOR/NDB, or LAT,LON)` };
+}
+
+// ---------- autocomplete ----------
+function attachAutocomplete(input) {
+  if (!input) return;
+  const list = document.createElement('ul');
+  list.className = 'ac-list hidden';
+  input.insertAdjacentElement('afterend', list);
+  input.addEventListener('input', () => {
+    const matches = searchAirports(input.value, 8);
+    list.innerHTML = '';
+    if (!matches.length) { list.classList.add('hidden'); return; }
+    for (const a of matches) {
+      const li = document.createElement('li');
+      li.textContent = `${a.icao}${a.iata ? '/' + a.iata : ''} — ${a.name}${a.muni ? ', ' + a.muni : ''}`;
+      li.addEventListener('mousedown', e => { e.preventDefault(); input.value = a.icao; list.classList.add('hidden'); });
+      list.appendChild(li);
+    }
+    list.classList.remove('hidden');
+  });
+  input.addEventListener('blur', () => setTimeout(() => list.classList.add('hidden'), 150));
 }
 
 function plotFromIcao() {
@@ -212,17 +237,25 @@ function renderEditor() {
 function swap(a, b) { const w = state.waypoints; [w[a], w[b]] = [w[b], w[a]]; }
 
 // ---------- map ----------
+function initMap() {
+  if (map || typeof L === 'undefined') return;
+  map = L.map('map', { worldCopyJump: true }).setView([49, 6], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  map.on('click', e => {
+    const r = { id: 'WP' + String(state.waypoints.length).padStart(2, '0'), type: 'USER WAYPOINT', lat: r5(e.latlng.lat), lon: r5(e.latlng.lng), name: 'User waypoint', elev: null, alt: null };
+    if (state.waypoints.length >= 2) state.waypoints.splice(state.waypoints.length - 1, 0, r);
+    else state.waypoints.push(r);
+    render();
+  });
+  // container may lay out after init; make sure Leaflet measures it
+  setTimeout(() => map.invalidateSize(), 0);
+  window.addEventListener('load', () => map.invalidateSize());
+}
+
 function drawMap() {
-  if (!map) {
-    map = L.map('map', { worldCopyJump: true });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
-    map.on('click', e => {
-      const r = { id: 'WP' + String(state.waypoints.length).padStart(2, '0'), type: 'USER WAYPOINT', lat: r5(e.latlng.lat), lon: r5(e.latlng.lng), name: 'User waypoint', elev: null, alt: null };
-      if (state.waypoints.length >= 2) state.waypoints.splice(state.waypoints.length - 1, 0, r);
-      else state.waypoints.push(r);
-      render();
-    });
-  }
+  if (!map) initMap();
+  if (!map) return;
+  map.invalidateSize();
   if (routeLayer) routeLayer.remove();
   routeLayer = L.layerGroup().addTo(map);
 

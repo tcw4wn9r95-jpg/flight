@@ -52,6 +52,33 @@ export function nearestAirport(lat, lon, maxNm) {
   return bestD <= maxNm ? best : null;
 }
 
+// Search airports by ICAO, IATA, name, or city. Exact/prefix matches rank first.
+export function searchAirports(q, limit = 8) {
+  q = (q || '').trim().toLowerCase();
+  if (q.length < 2) return [];
+  const out = [];
+  for (const a of airports.values()) {
+    const icao = a.icao.toLowerCase();
+    const iata = (a.iata || '').toLowerCase();
+    const name = a.name.toLowerCase();
+    const muni = (a.muni || '').toLowerCase();
+    let score = -1;
+    if (icao === q || iata === q) score = 0;
+    else if (icao.startsWith(q) || iata.startsWith(q)) score = 1;
+    else if (name.startsWith(q) || muni.startsWith(q)) score = 2;
+    else if (name.includes(q) || muni.includes(q)) score = 3;
+    if (score >= 0) out.push([score, a]);
+  }
+  out.sort((x, y) => x[0] - y[0] || x[1].icao.localeCompare(y[1].icao));
+  return out.slice(0, limit).map(e => e[1]);
+}
+
+// Best airport for a free-text query (city or name), as a waypoint.
+export function resolveByName(q) {
+  const m = searchAirports(q, 1);
+  return m.length ? airportWaypoint(m[0].icao) : null;
+}
+
 export function listAircraft() { return aircraft; }
 export function getAircraft(id) { return aircraft.find(a => a.id === id) || null; }
 

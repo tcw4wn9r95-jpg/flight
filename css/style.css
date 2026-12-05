@@ -19,7 +19,13 @@ header h1 { font-size: 18px; margin: 0; }
 main { padding: 12px 16px 24px; max-width: 760px; margin: 0 auto; }
 
 /* inputs */
-label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 10px; position: relative; }
+
+/* airport search dropdown */
+.ac-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; max-height: 240px; overflow: auto; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.ac-list li { padding: 8px; font-size: 13px; color: var(--ink); cursor: pointer; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-list li:hover { background: #243041; }
+.ac-list.hidden { display: none; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 input, select, textarea {
   width: 100%; padding: 10px; font-size: 16px;
@@ -72,7 +78,7 @@ button.ghost { background: #243041; }
 .wp-btns { display: flex; gap: 4px; }
 .wp-btns button { padding: 6px 9px; font-size: 14px; background: #243041; }
 .wp-btns button:disabled { opacity: .35; }
-.addwp { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 8px; }
+.addwp { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 8px; position: relative; }
 
 .exports { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .route-str { display: block; margin-top: 10px; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; word-break: break-word; color: var(--muted); }
