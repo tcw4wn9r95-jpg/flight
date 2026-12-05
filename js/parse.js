@@ -57,15 +57,23 @@ function childText(el, localName) {
 
 function fromKml(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
-  const pts = [];
-  // gx:Track: <gx:coord>lon lat alt</gx:coord>
-  for (const el of els(doc, 'coord')) {
-    const [lon, lat, alt] = el.textContent.trim().split(/\s+/).map(Number);
-    if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push(mk(lat, lon, alt));
+  // Prefer a gx:Track (the flown path). <gx:coord>lon lat alt</gx:coord>, already ordered.
+  const coords = els(doc, 'coord');
+  if (coords.length) {
+    const pts = [];
+    for (const el of coords) {
+      const [lon, lat, alt] = el.textContent.trim().split(/\s+/).map(Number);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push(mk(lat, lon, alt));
+    }
+    return pts;
   }
-  // LineString / Point: <coordinates>lon,lat,alt lon,lat,alt</coordinates>
+  // Otherwise a LineString: <coordinates>lon,lat,alt ...</coordinates>. Skip single-tuple
+  // Point markers (airport pins) so they don't get mixed into the track.
+  const pts = [];
   for (const el of els(doc, 'coordinates')) {
-    for (const tuple of el.textContent.trim().split(/\s+/)) {
+    const tuples = el.textContent.trim().split(/\s+/).filter(Boolean);
+    if (tuples.length < 2) continue;
+    for (const tuple of tuples) {
       const [lon, lat, alt] = tuple.split(',').map(Number);
       if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push(mk(lat, lon, alt));
     }
