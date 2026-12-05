@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=__VER__">
 </head>
 <body>
   <header class="appbar">
@@ -103,9 +103,25 @@
         <ul id="saved-list" class="saved-list"></ul>
       </div>
     </section>
+
+    <footer class="buildstamp"><span id="buildstamp"></span></footer>
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=__VER__"></script>
+  <script>
+    (function () {
+      var ver = "__VER__", build = "__BUILD__", el = document.getElementById('buildstamp');
+      if (!el) return;
+      var v = ver.indexOf('__') === -1 ? ver : 'dev';
+      var when = 'local';
+      if (build.indexOf('__') === -1) {
+        try {
+          when = new Date(build).toLocaleString('en-GB', { timeZone: 'Europe/Luxembourg', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' CET';
+        } catch (e) { when = build; }
+      }
+      el.textContent = 'build ' + v + ' · ' + when;
+    })();
+  </script>
 </body>
 </html>

@@ -22,6 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp build version and time, cache-bust modules
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          BUILD=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          sed -i "s/__VER__/$SHA/g; s/__BUILD__/$BUILD/g" index.html
+          sed -i -E "s/from '(\.\/[A-Za-z0-9_-]+)\.js'/from '\1.js?v=$SHA'/g" js/*.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

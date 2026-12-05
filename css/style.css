@@ -133,6 +133,9 @@ button:active { transform: translateY(0.5px); }
 .ac-list li:hover { background: var(--magenta-dim); color: var(--magenta); }
 .ac-list.hidden { display: none; }
 
+.buildstamp { text-align: center; padding: 4px 0 2px; }
+#buildstamp { font-family: "Space Grotesk", sans-serif; font-size: 11px; letter-spacing: 0.08em; color: var(--muted); opacity: 0.7; font-feature-settings: "tnum" 1; }
+
 @media (max-width: 460px) {
   .readout { grid-template-columns: repeat(3, 1fr); }
   .inst:nth-child(4), .inst:nth-child(5) { border-top: 1px solid var(--line-soft); }
