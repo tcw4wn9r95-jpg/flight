@@ -58,8 +58,10 @@ function wireControls() {
     const mid = autoRouteVor(o, d);
     if (!mid.length) return setMsg('No VOR chain found near this route; kept it as is.', true);
     state.waypoints = [o, ...mid, d];
-    clearMsg();
-    setMsg(`Routed through ${mid.length} VOR${mid.length > 1 ? 's' : ''}.`);
+    const ac = getAircraft(state.aircraftId);
+    let note = `Routed through ${mid.length} VOR${mid.length > 1 ? 's' : ''}.`;
+    if (ac) { suggestAltitudes(state.waypoints, ac); note += ' Altitudes set.'; }
+    setMsg(note);
     render();
   });
   $('suggest-alt').addEventListener('click', () => {
