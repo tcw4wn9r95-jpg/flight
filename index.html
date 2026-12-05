@@ -5,90 +5,104 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Infinite Flight Planner</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header>
-    <h1>Infinite Flight Planner</h1>
-    <p class="tag">Build a plan, export a .fpl, import into Infinite Flight</p>
+  <header class="appbar">
+    <span class="brand">
+      <svg class="rose" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <path d="M16 3 L16 29 M3 16 L29 16" stroke="currentColor" stroke-width="0.8" opacity="0.5"/>
+        <path d="M16 6 L19 17 L16 15 L13 17 Z" fill="currentColor"/>
+      </svg>
+      <span class="brand-name">Infinite Flight <b>Planner</b></span>
+    </span>
+    <span class="brand-sub">flight plan builder</span>
   </header>
 
   <main>
-    <section class="input">
-      <div class="tabs">
-        <button class="tab active" data-tab="icao">ICAO pair</button>
-        <button class="tab" data-tab="paste">Paste route</button>
+    <section class="entry">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="icao">Airports</button>
+        <button class="tab" data-tab="paste">Route</button>
         <button class="tab" data-tab="file">Upload</button>
       </div>
 
       <div class="tabpanel" data-panel="icao">
         <div class="row">
-          <label>From<input id="from" type="text" maxlength="4" placeholder="ELLX" autocomplete="off" spellcheck="false"></label>
-          <label>To<input id="to" type="text" maxlength="4" placeholder="EBCI" autocomplete="off" spellcheck="false"></label>
+          <label>From<input id="from" type="text" maxlength="4" placeholder="ELLX or city" autocomplete="off" spellcheck="false"></label>
+          <label>To<input id="to" type="text" maxlength="4" placeholder="EBCI or city" autocomplete="off" spellcheck="false"></label>
         </div>
-        <label>Via (optional) &mdash; ICAO codes or LAT,LON, space separated
-          <input id="via" type="text" placeholder="EBBR 50.1,4.9" autocomplete="off" spellcheck="false"></label>
-        <button id="plot">Plot route</button>
+        <label>Via <span class="hint-inline">optional, ICAO / VOR / LAT,LON</span>
+          <input id="via" type="text" placeholder="BUB  50.1,4.9" autocomplete="off" spellcheck="false"></label>
+        <button id="plot" class="primary">Plot route</button>
       </div>
 
       <div class="tabpanel hidden" data-panel="paste">
-        <label>Paste a route (FlightAware, SimBrief, SkyVector)
-          <textarea id="route-in" rows="3" placeholder="ELLX DCT NTM DCT EBCI" spellcheck="false"></textarea></label>
-        <p class="hint">Airports and LAT,LON points resolve. Named enroute fixes not in the free database are skipped and listed.</p>
-        <button id="parse-route">Parse route</button>
+        <label>Paste a route <span class="hint-inline">FlightAware, SimBrief, SkyVector</span>
+          <textarea id="route-in" rows="3" placeholder="ELLX DCT BUB DCT EBCI" spellcheck="false"></textarea></label>
+        <p class="hint">Airports, VOR/NDB, and LAT,LON resolve. Fixes not in the free database are skipped and listed.</p>
+        <button id="parse-route" class="primary">Parse route</button>
       </div>
 
       <div class="tabpanel hidden" data-panel="file">
-        <label>Upload a real flight (KML, GPX, or CSV)
+        <label>Upload a flight <span class="hint-inline">KML, GPX, CSV, or .fpl</span>
           <input id="file-in" type="file" accept=".kml,.gpx,.csv,.txt,.fpl"></label>
-        <p class="hint">Dense tracks are thinned to a flyable number of points.</p>
+        <p class="hint">A recorded track is thinned to a flyable set of waypoints.</p>
       </div>
       <p id="msg" class="msg"></p>
     </section>
 
+    <div class="nd">
+      <div id="map"></div>
+      <div class="nd-corner tl"></div><div class="nd-corner tr"></div>
+      <div class="nd-corner bl"></div><div class="nd-corner br"></div>
+    </div>
+
     <section id="panel" class="panel hidden">
-      <div class="flightbar">
-        <label class="grow">Aircraft<select id="aircraft"></select></label>
-        <button id="route-vor" class="ghost">Route via VORs</button>
-        <button id="suggest-alt" class="ghost">Suggest altitudes</button>
+      <div class="readout">
+        <div class="inst"><span class="inst-v" id="stat-dist">&ndash;</span><span class="inst-k">dist</span></div>
+        <div class="inst"><span class="inst-v" id="stat-alt">&ndash;</span><span class="inst-k">cruise</span></div>
+        <div class="inst"><span class="inst-v" id="stat-ete">&ndash;</span><span class="inst-k">ete</span></div>
+        <div class="inst"><span class="inst-v" id="stat-fuel">&ndash;</span><span class="inst-k">fuel</span></div>
+        <div class="inst"><span class="inst-v" id="stat-legs">&ndash;</span><span class="inst-k">legs</span></div>
       </div>
 
-      <div class="stats">
-        <div><span class="k">Total</span><span id="stat-dist" class="v">&ndash;</span></div>
-        <div><span class="k">Legs</span><span id="stat-legs" class="v">&ndash;</span></div>
-        <div><span class="k">Cruise</span><span id="stat-alt" class="v">&ndash;</span></div>
-        <div><span class="k">Rough ETE</span><span id="stat-ete" class="v">&ndash;</span></div>
-        <div><span class="k">Est. fuel</span><span id="stat-fuel" class="v">&ndash;</span></div>
+      <div class="flightbar">
+        <label class="grow">Aircraft<select id="aircraft"></select></label>
+        <button id="route-vor">Route via VORs</button>
+        <button id="suggest-alt">Suggest altitudes</button>
       </div>
 
       <p id="reco" class="reco"></p>
       <p id="warn" class="warn"></p>
 
-      <div class="editor">
-        <div class="editor-head"><span>Waypoints</span><span class="muted">alt in ft</span></div>
+      <div class="legs">
+        <div class="legs-head"><span>Waypoints</span><span>alt ft</span></div>
         <ul id="wp-list" class="wp-list"></ul>
         <div class="addwp">
-          <input id="add-wp" type="text" placeholder="Add ICAO or LAT,LON" autocomplete="off" spellcheck="false">
+          <input id="add-wp" type="text" placeholder="Add ICAO, VOR, or LAT,LON" autocomplete="off" spellcheck="false">
           <button id="add-wp-btn" class="ghost">Add</button>
         </div>
       </div>
 
       <div class="exports">
-        <button id="dl-fpl">Download .fpl</button>
+        <button id="dl-fpl" class="primary">Download .fpl</button>
         <button id="copy-route" class="ghost">Copy route</button>
       </div>
       <code id="route-str" class="route-str"></code>
 
       <div class="saveload">
         <div class="row">
-          <input id="plan-name" type="text" placeholder="Plan name" autocomplete="off">
-          <button id="save-plan" class="ghost">Save plan</button>
+          <input id="plan-name" type="text" placeholder="Name this plan" autocomplete="off">
+          <button id="save-plan" class="ghost">Save</button>
         </div>
         <ul id="saved-list" class="saved-list"></ul>
       </div>
     </section>
-
-    <div id="map"></div>
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

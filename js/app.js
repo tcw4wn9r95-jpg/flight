@@ -277,7 +277,10 @@ function drawMap() {
   const wps = state.waypoints;
   const line = [];
   for (let i = 0; i < wps.length - 1; i++) greatCircle(wps[i], wps[i + 1], 48).forEach(p => line.push(p));
-  if (line.length) L.polyline(line, { color: '#3b82f6', weight: 3 }).addTo(routeLayer);
+  if (line.length) {
+    L.polyline(line, { color: '#000', weight: 5, opacity: 0.35 }).addTo(routeLayer); // casing for contrast on map
+    L.polyline(line, { color: '#E85AD1', weight: 3 }).addTo(routeLayer);
+  }
 
   wps.forEach((w, i) => {
     const end = i === 0 || i === wps.length - 1;
