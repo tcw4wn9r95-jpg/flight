@@ -76,7 +76,9 @@ function wireControls() {
   $('dl-fpl').addEventListener('click', () => {
     if (!state.waypoints.length) return;
     const wp = state.waypoints;
-    download(`${wp[0].id}-${wp[wp.length - 1].id}.fpl`, buildFpl(wp), 'application/xml');
+    // octet-stream, not application/xml: iOS appends .xml to an xml blob, producing
+    // "<name>.fpl.xml", which Infinite Flight won't open. octet-stream keeps the .fpl name.
+    download(`${wp[0].id}-${wp[wp.length - 1].id}.fpl`, buildFpl(wp), 'application/octet-stream');
   });
   $('copy-route').addEventListener('click', async () => {
     if (!state.waypoints.length) return;
