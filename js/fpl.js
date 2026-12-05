@@ -5,6 +5,11 @@ function esc(s) {
   return String(s).replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 }
 
+// Infinite Flight resolves AIRPORT by code, but looks up VOR/NDB in its own nav database and
+// errors if the identifier isn't there. Emit every non-airport point as a coordinate-based
+// USER WAYPOINT so IF always places it by lat/lon. Identifier and name are preserved.
+function fplType(w) { return w.type === 'AIRPORT' ? 'AIRPORT' : 'USER WAYPOINT'; }
+
 // Infinite Flight reads altitude from the Garmin <elevation> element, in metres.
 export function buildFpl(waypoints) {
   const seen = new Set();
@@ -14,7 +19,7 @@ export function buildFpl(waypoints) {
     seen.add(w.id);
     let block = '    <waypoint>\n' +
       `      <identifier>${esc(w.id)}</identifier>\n` +
-      `      <type>${w.type}</type>\n` +
+      `      <type>${fplType(w)}</type>\n` +
       `      <lat>${w.lat}</lat>\n` +
       `      <lon>${w.lon}</lon>\n` +
       `      <comment>${esc(w.name || '')}</comment>\n`;
@@ -25,7 +30,7 @@ export function buildFpl(waypoints) {
   const points = waypoints.map(w =>
     '    <route-point>\n' +
     `      <waypoint-identifier>${esc(w.id)}</waypoint-identifier>\n` +
-    `      <waypoint-type>${w.type}</waypoint-type>\n` +
+    `      <waypoint-type>${fplType(w)}</waypoint-type>\n` +
     '    </route-point>').join('\n');
 
   const name = `${waypoints[0].id} TO ${waypoints[waypoints.length - 1].id}`;
