@@ -3,6 +3,7 @@ import { distanceNm, initialBearing, greatCircle, totalDistance } from './geo.js
 import { parseRouteString, parseFile, trackToWaypoints } from './parse.js';
 import { buildFpl, routeString } from './fpl.js';
 import { suggestAltitudes, recommend, fuelEstimate } from './recommend.js';
+import { autoRouteVor } from './route.js';
 import { savePlan, listPlans, loadPlan, deletePlan } from './store.js';
 
 const COORD = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
@@ -51,6 +52,16 @@ function wireControls() {
   $('file-in').addEventListener('change', onFile);
 
   $('aircraft').addEventListener('change', e => { state.aircraftId = e.target.value; render(); });
+  $('route-vor').addEventListener('click', () => {
+    if (state.waypoints.length < 2) return setMsg('Plot a From and To first.', true);
+    const o = state.waypoints[0], d = state.waypoints[state.waypoints.length - 1];
+    const mid = autoRouteVor(o, d);
+    if (!mid.length) return setMsg('No VOR chain found near this route; kept it as is.', true);
+    state.waypoints = [o, ...mid, d];
+    clearMsg();
+    setMsg(`Routed through ${mid.length} VOR${mid.length > 1 ? 's' : ''}.`);
+    render();
+  });
   $('suggest-alt').addEventListener('click', () => {
     const { cruise } = suggestAltitudes(state.waypoints, getAircraft(state.aircraftId));
     if (cruise == null) setMsg('Pick an aircraft and plot a route first.', true);

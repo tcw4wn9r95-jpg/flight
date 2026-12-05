@@ -18,6 +18,9 @@ browser so it hosts on GitHub Pages.
   "Suggest altitudes" fills a climb/cruise/descent profile across the route.
 - **Navaids:** pasted routes and the Via/add fields resolve VOR/NDB idents as well as
   airports and `LAT,LON`; repeated idents snap to the one nearest the route.
+- **VOR auto-route:** "Route via VORs" rebuilds the leg as a chain of real VORs that hugs the
+  great circle, simulating airway-style navigation with no paid data. It won't print real
+  published airway names (that needs licensed navdata).
 - **Export:** download a Garmin `.fpl` (with altitudes encoded as `<elevation>` in metres,
   which is where IF reads them) and copy a pasteable route string.
 - **Save/load:** keep plans in the browser (localStorage, per-browser).
@@ -66,8 +69,8 @@ data/aircraft.json    starter performance profiles (approximate)
 
 ## Known limits
 
-- No real airways, SIDs, or STARs. Routing is great-circle through the points you give
-  (free-tier choice).
+- No real published airways, SIDs, or STARs (those need licensed navdata). Routing is
+  great-circle, or a VOR-to-VOR chain via "Route via VORs" that simulates airways.
 - Pasted routes resolve ICAO airports, VOR/NDB navaids, and `LAT,LON`. Named RNAV fixes
   (5-letter intersections) and airways aren't in the free database, so they're skipped and listed.
 - The `<elevation>`/altitude mapping is the expected IF behaviour but should be confirmed

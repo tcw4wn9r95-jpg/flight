@@ -1,6 +1,7 @@
 // Loads and indexes the bundled airport, navaid and aircraft data.
 let airports = new Map();
 let navaids = new Map(); // ident -> array (idents repeat worldwide)
+let navaidList = [];     // flat list, for routing
 let aircraft = [];
 
 export async function loadData() {
@@ -13,12 +14,15 @@ export async function loadData() {
   const apList = await apRes.json();
   aircraft = await acRes.json();
   airports = new Map(apList.map(a => [a.icao, a]));
+  navaidList = await nvRes.json();
   navaids = new Map();
-  for (const n of await nvRes.json()) {
+  for (const n of navaidList) {
     if (!navaids.has(n.id)) navaids.set(n.id, []);
     navaids.get(n.id).push(n);
   }
 }
+
+export function getNavaidList() { return navaidList; }
 
 // Resolve a navaid ident to a waypoint. When the ident repeats, pick the one
 // nearest the reference point {lat,lon} so pasted routes snap sensibly.

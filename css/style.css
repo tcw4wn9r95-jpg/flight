@@ -54,7 +54,7 @@ button.ghost { background: #243041; }
 
 /* panel */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 12px 0; }
-.flightbar { display: flex; gap: 8px; align-items: end; margin-bottom: 10px; }
+.flightbar { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin-bottom: 10px; }
 .flightbar .grow { flex: 1; margin: 0; }
 .flightbar button { white-space: nowrap; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px 10px; }
