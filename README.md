@@ -8,7 +8,7 @@ browser so it hosts on GitHub Pages.
 
 - **Three ways in:** origin/destination by ICAO, IATA, city, or airport name with
   type-ahead search (plus optional Via points), paste a route string (FlightAware / SimBrief
-  / SkyVector), or upload a real flight (KML, GPX, CSV).
+  / SkyVector), or upload a real flight (KML, GPX, CSV track, or a `.fpl` plan).
 - **Map:** great-circle route on Leaflet / OpenStreetMap. Drag a marker to move it, tap the
   map to add a point.
 - **Editing:** reorder, delete, and set a per-waypoint altitude. Add points by ICAO or

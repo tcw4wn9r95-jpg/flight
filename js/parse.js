@@ -5,11 +5,11 @@ import { thinTo, FT_PER_M } from './geo.js';
 const FILLER = new Set(['DCT', 'SID', 'STAR', 'DEP', 'ARR', 'VIA', 'TO', 'THEN']);
 const ICAO = /^[A-Z]{4}$/;
 const COORD = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
-const AIRWAY = /^[A-Z]{1,2}\d{1,4}[A-Z]?$/; // e.g. UL607, enroute airway designators
+const AIRWAY = /^[A-Z]{1,2}\d{1,4}[A-Z]?$/;
 
 // Parse a pasted route into waypoints. Unknown named fixes are collected in `skipped`.
 export function parseRouteString(text) {
-  const tokens = (text || '').toUpperCase().split(/[\s]+/).map(t => t.trim()).filter(Boolean);
+  const tokens = (text || '').toUpperCase().split(/\s+/).map(t => t.trim()).filter(Boolean);
   const waypoints = [];
   const skipped = [];
   let n = 1;
@@ -33,47 +33,67 @@ export function parseRouteString(text) {
   return { waypoints, skipped };
 }
 
-// --- file imports -> raw track of {lat,lon,alt(ft)|null} ---
+// Parse an uploaded file. Returns {track:[{lat,lon,alt}]} for recorded tracks, or
+// {waypoints:[...]} for files that already list named points (.fpl, gpx routes).
 export function parseFile(name, text) {
   const ext = (name.split('.').pop() || '').toLowerCase();
-  if (ext === 'kml') return fromKml(text);
+  if (ext === 'fpl') return { waypoints: fromFpl(text) };
+  if (ext === 'kml') return { track: fromKml(text) };
   if (ext === 'gpx') return fromGpx(text);
-  return fromCsv(text); // csv / txt
+  return { track: fromCsv(text) };
+}
+
+// localName-based element scan, so namespaced tags (gx:coord, kml:coordinates) still match.
+function els(doc, localName) {
+  const out = [];
+  const all = doc.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) if ((all[i].localName || '').toLowerCase() === localName) out.push(all[i]);
+  return out;
+}
+function childText(el, localName) {
+  for (const c of el.children) if ((c.localName || '').toLowerCase() === localName) return c.textContent.trim();
+  return '';
 }
 
 function fromKml(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   const pts = [];
-  // gx:Track coords: "lon lat alt"
-  doc.querySelectorAll('coord, gx\\:coord').forEach(el => {
+  // gx:Track: <gx:coord>lon lat alt</gx:coord>
+  for (const el of els(doc, 'coord')) {
     const [lon, lat, alt] = el.textContent.trim().split(/\s+/).map(Number);
     if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push(mk(lat, lon, alt));
-  });
-  // <coordinates> tuples: "lon,lat,alt lon,lat,alt"
-  doc.querySelectorAll('coordinates').forEach(el => {
-    el.textContent.trim().split(/\s+/).forEach(tuple => {
+  }
+  // LineString / Point: <coordinates>lon,lat,alt lon,lat,alt</coordinates>
+  for (const el of els(doc, 'coordinates')) {
+    for (const tuple of el.textContent.trim().split(/\s+/)) {
       const [lon, lat, alt] = tuple.split(',').map(Number);
       if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push(mk(lat, lon, alt));
-    });
-  });
+    }
+  }
   return pts;
 }
 
 function fromGpx(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
-  const pts = [];
-  const pick = sel => {
-    doc.querySelectorAll(sel).forEach(el => {
-      const lat = Number(el.getAttribute('lat')), lon = Number(el.getAttribute('lon'));
-      const eleEl = el.querySelector('ele');
-      const alt = eleEl ? Number(eleEl.textContent) * FT_PER_M : null; // GPX ele is metres
-      if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push({ lat, lon, alt: Number.isFinite(alt) ? alt : null });
-    });
-  };
-  pick('trkpt');
-  if (!pts.length) pick('rtept');
-  if (!pts.length) pick('wpt');
-  return pts;
+  const grab = localName => els(doc, localName).map(el => {
+    const lat = Number(el.getAttribute('lat')), lon = Number(el.getAttribute('lon'));
+    const eleEl = el.getElementsByTagName('*');
+    let alt = null, name = '';
+    for (let i = 0; i < eleEl.length; i++) {
+      const ln = (eleEl[i].localName || '').toLowerCase();
+      if (ln === 'ele') alt = Number(eleEl[i].textContent) * FT_PER_M;
+      if (ln === 'name') name = eleEl[i].textContent.trim();
+    }
+    return { lat, lon, alt: Number.isFinite(alt) ? alt : null, name };
+  }).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+
+  const trk = grab('trkpt');
+  if (trk.length) return { track: trk.map(p => ({ lat: p.lat, lon: p.lon, alt: p.alt })) };
+  // route points / waypoints are already a named list, not a dense track
+  let rte = grab('rtept');
+  if (!rte.length) rte = grab('wpt');
+  if (rte.length) return { waypoints: rte.map((p, i) => namedWp(p, i + 1)) };
+  return { track: [] };
 }
 
 function fromCsv(text) {
@@ -88,15 +108,34 @@ function fromCsv(text) {
   for (let i = 1; i < lines.length; i++) {
     const c = splitCsv(lines[i]);
     let lat, lon;
-    if (posI >= 0 && c[posI]) {
-      [lat, lon] = c[posI].replace(/"/g, '').split(',').map(Number);
-    } else if (latI >= 0 && lonI >= 0) {
-      lat = Number(c[latI]); lon = Number(c[lonI]);
-    }
+    if (posI >= 0 && c[posI]) [lat, lon] = c[posI].replace(/"/g, '').split(',').map(Number);
+    else if (latI >= 0 && lonI >= 0) { lat = Number(c[latI]); lon = Number(c[lonI]); }
     const alt = altI >= 0 ? Number(String(c[altI]).replace(/[^\d.-]/g, '')) : null;
     if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push({ lat, lon, alt: Number.isFinite(alt) ? alt : null });
   }
   return pts;
+}
+
+function fromFpl(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  const byId = new Map();
+  for (const el of els(doc, 'waypoint')) {
+    const id = childText(el, 'identifier');
+    const lat = Number(childText(el, 'lat')), lon = Number(childText(el, 'lon'));
+    if (!id || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const elevM = childText(el, 'elevation');
+    byId.set(id, {
+      id, type: childText(el, 'type') || 'USER WAYPOINT', lat, lon,
+      name: childText(el, 'comment') || id, elev: null,
+      alt: elevM ? Math.round(Number(elevM) * FT_PER_M) : null,
+    });
+  }
+  const order = [];
+  for (const el of els(doc, 'route-point')) {
+    const id = childText(el, 'waypoint-identifier');
+    if (byId.has(id)) order.push({ ...byId.get(id) });
+  }
+  return order.length ? order : [...byId.values()];
 }
 
 function splitCsv(line) {
@@ -112,26 +151,22 @@ function splitCsv(line) {
 
 // Turn a raw track into at most maxEnroute enroute waypoints, snapping endpoints to airports.
 export function trackToWaypoints(track, maxEnroute) {
-  if (track.length < 2) return { waypoints: [], note: 'Not enough points in the file.' };
+  if (!track || track.length < 2) return { waypoints: [], note: 'No track coordinates found in that file.' };
   const thinned = thinTo(track, maxEnroute + 2);
   const wps = [];
   let n = 1;
   thinned.forEach((p, i) => {
     const endpoint = i === 0 || i === thinned.length - 1;
     const near = endpoint ? nearestAirport(p.lat, p.lon, 5) : null;
-    if (near) {
-      wps.push(apWp(near));
-    } else {
-      wps.push({
-        id: 'WP' + pad(n++), type: 'USER WAYPOINT',
-        lat: round5(p.lat), lon: round5(p.lon), name: 'User waypoint',
-        elev: null, alt: p.alt != null ? Math.round(p.alt) : null,
-      });
-    }
+    if (near) wps.push(apWp(near));
+    else wps.push({ id: 'WP' + pad(n++), type: 'USER WAYPOINT', lat: round5(p.lat), lon: round5(p.lon), name: 'User waypoint', elev: null, alt: p.alt != null ? Math.round(p.alt) : null });
   });
-  return { waypoints: wps, note: `${track.length} points thinned to ${wps.length}.` };
+  return { waypoints: wps, note: `${track.length} track points thinned to ${wps.length} waypoints.` };
 }
 
+function namedWp(p, n) {
+  return { id: (p.name || '').toUpperCase().replace(/\s+/g, '').slice(0, 10) || 'WP' + pad(n), type: 'USER WAYPOINT', lat: round5(p.lat), lon: round5(p.lon), name: p.name || 'User waypoint', elev: null, alt: p.alt != null ? Math.round(p.alt) : null };
+}
 function apWp(ap) {
   return { id: ap.icao, type: 'AIRPORT', lat: ap.lat, lon: ap.lon, name: ap.name, elev: ap.elev, rwy: ap.rwy ?? null, alt: null };
 }

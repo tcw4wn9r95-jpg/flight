@@ -157,10 +157,12 @@ function onFile(e) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const track = parseFile(file.name, String(reader.result));
-      const { waypoints, note } = trackToWaypoints(track, 40);
-      if (waypoints.length < 2) return setMsg(note || 'No usable points in that file.', true);
-      setPlan(waypoints, []);
+      const res = parseFile(file.name, String(reader.result));
+      let wps, note;
+      if (res.waypoints) { wps = res.waypoints; note = `Loaded ${wps.length} waypoints from the file.`; }
+      else { const r = trackToWaypoints(res.track || [], 40); wps = r.waypoints; note = r.note; }
+      if (wps.length < 2) return setMsg(note || 'No usable points found in that file.', true);
+      setPlan(wps, []);
       setMsg(note);
     } catch {
       setMsg('Could not read that file.', true);
