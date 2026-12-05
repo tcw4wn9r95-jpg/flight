@@ -76,9 +76,7 @@ function wireControls() {
   $('dl-fpl').addEventListener('click', () => {
     if (!state.waypoints.length) return;
     const wp = state.waypoints;
-    // octet-stream, not application/xml: iOS appends .xml to an xml blob, producing
-    // "<name>.fpl.xml", which Infinite Flight won't open. octet-stream keeps the .fpl name.
-    download(`${wp[0].id}-${wp[wp.length - 1].id}.fpl`, buildFpl(wp), 'application/octet-stream');
+    download(`${wp[0].id}-${wp[wp.length - 1].id}.fpl`, buildFpl(wp));
   });
   $('copy-route').addEventListener('click', async () => {
     if (!state.waypoints.length) return;
@@ -331,8 +329,24 @@ function renderSaved() {
 }
 
 // ---------- helpers ----------
-function download(filename, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+// On iOS, a direct blob download of XML content gets saved as ".xml" (the browser sniffs the
+// <?xml> content and ignores the download name), and Infinite Flight only opens ".fpl". The
+// share sheet saves a File with its exact name, so use it on touch devices; desktop keeps the
+// normal download, where the download attribute is honoured.
+async function download(filename, text) {
+  const blob = new Blob([text], { type: 'application/octet-stream' });
+  const isTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+  try {
+    const file = new File([blob], filename, { type: 'application/octet-stream' });
+    if (isTouch && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return; // user dismissed the share sheet
+    // any other failure: fall through to the direct download
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
